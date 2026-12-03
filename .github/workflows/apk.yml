@@ -14,58 +14,47 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Download SDL2
+      - name: Install Fonts & Download SDL2
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-dejavu-core
           gh release download release-2.30.11 -R libsdl-org/SDL -p "SDL2-2.30.11.tar.gz"
-          tar -xzf SDL2-2.30.11.tar.gz
-          mv SDL2-2.30.11 SDL
+          tar -xzf SDL2-2.30.11.tar.gz && mv SDL2-2.30.11 SDL
 
       - name: Download SDL2_ttf
         run: |
           gh release download release-2.24.0 -R libsdl-org/SDL_ttf -p "SDL2_ttf-2.24.0.tar.gz"
-          tar -xzf SDL2_ttf-2.24.0.tar.gz
-          mv SDL2_ttf-2.24.0 SDL_ttf
+          tar -xzf SDL2_ttf-2.24.0.tar.gz && mv SDL2_ttf-2.24.0 SDL_ttf
 
       - name: Prepare Project
         run: |
           cp -r SDL/android-project app
-          mkdir -p app/app/jni/SDL app/app/jni/SDL_ttf app/app/jni/include/SDL2 app/app/src/main/assets
+          mkdir -p app/app/jni/SDL app/app/jni/SDL_ttf app/app/jni/include/SDL2 app/app/jni/src app/app/src/main/assets
           cp -r SDL/include SDL/src SDL/Android.mk app/app/jni/SDL/
           cp -r SDL_ttf/* app/app/jni/SDL_ttf/
           cp SDL/include/*.h app/app/jni/include/SDL2/
           cp SDL_ttf/SDL_ttf.h app/app/jni/include/SDL2/
-          cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf app/app/src/main/assets/DejaVuSans.ttf || true
+          cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf app/app/src/main/assets/DejaVuSans.ttf
 
-          rm -rf app/app/jni/src/*
-          cp letun.cxx app/app/jni/src/main.cpp
+          rm -rf app/app/jni/src/* app/app/jni/CMakeLists.txt
+          printf '#include <SDL2/SDL_main.h>\n' > app/app/jni/src/main.cpp
+          cat letun.cxx >> app/app/jni/src/main.cpp
 
-          cat << 'EOF' > app/app/jni/src/Android.mk
-          LOCAL_PATH := $(call my-dir)
-          include $(CLEAR_VARS)
-          LOCAL_MODULE := main
-          LOCAL_C_INCLUDES := $(LOCAL_PATH)/../include $(LOCAL_PATH)/../SDL/include $(LOCAL_PATH)/../SDL_ttf
-          LOCAL_SRC_FILES := main.cpp
-          LOCAL_SHARED_LIBRARIES := SDL2 SDL2_ttf
-          LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -lOpenSLES -llog -landroid
-          LOCAL_CPPFLAGS := -std=c++17 -O3 -fexceptions -Dmain=SDL_main
-          include $(BUILD_SHARED_LIBRARY)
-          EOF
+          printf 'LOCAL_PATH := $(call my-dir)\ninclude $(CLEAR_VARS)\nLOCAL_MODULE := main\nLOCAL_C_INCLUDES := $(LOCAL_PATH)/../include $(LOCAL_PATH)/../SDL/include $(LOCAL_PATH)/../SDL_ttf\nLOCAL_SRC_FILES := main.cpp\nLOCAL_SHARED_LIBRARIES := SDL2 SDL2_ttf\nLOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -lOpenSLES -llog -landroid\nLOCAL_CPPFLAGS := -std=c++17 -O3 -fexceptions\ninclude $(BUILD_SHARED_LIBRARY)\n' > app/app/jni/src/Android.mk
 
-          cat << 'EOF' > app/app/jni/Application.mk
-          APP_ABI := arm64-v8a
-          APP_PLATFORM := android-21
-          APP_STL := c++_shared
-          EOF
+          printf 'APP_ABI := arm64-v8a armeabi-v7a\nAPP_PLATFORM := android-21\nAPP_STL := c++_static\nSUPPORT_HARFBUZZ := false\nSUPPORT_PLUTOSVG := false\n' > app/app/jni/Application.mk
 
-          sed -i 's/"SDL2",/"SDL2", "SDL2_ttf",/g' app/app/src/main/java/org/libsdl/app/SDLActivity.java
-          sed -i 's/org.libsdl.app/org.minesweeper.cpp/g' app/app/build.gradle app/app/src/main/AndroidManifest.xml
-          sed -i 's/Game/Сапёр/g' app/app/src/main/res/values/strings.xml
+          perl -0777 -i -pe 's/applicationId\s+"org\.libsdl\.app"/applicationId "org.minesweeper.cpp"/g; s/externalNativeBuild\s*\{[^{}]*\{[^{}]*\}[^{}]*\}/externalNativeBuild {\n            ndkBuild {\n                arguments "APP_PLATFORM=android-21", "SUPPORT_HARFBUZZ=false", "SUPPORT_PLUTOSVG=false"\n                abiFilters "arm64-v8a", "armeabi-v7a"\n            }\n        }/s; s/(defaultConfig\s*\{.*?\n    \}\s*)externalNativeBuild\s*\{[^{}]*\{[^{}]*\}[^{}]*\}/$1externalNativeBuild {\n        ndkBuild {\n            path "jni\/Android.mk"\n        }\n    }/s' app/app/build.gradle
+
+          sed -i 's|//[[:space:]]*"SDL2_ttf",|"SDL2_ttf",|g' app/app/src/main/java/org/libsdl/app/SDLActivity.java
+          grep '"SDL2_ttf",' app/app/src/main/java/org/libsdl/app/SDLActivity.java
+          sed -i 's/>Game</>Сапёр</g' app/app/src/main/res/values/strings.xml
 
       - name: Build APK
         run: |
           cd app
           chmod +x gradlew
           ./gradlew assembleDebug
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep "libmain.so"
 
       - uses: actions/upload-artifact@v4
         with:
