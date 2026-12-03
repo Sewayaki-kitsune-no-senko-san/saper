@@ -5,25 +5,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Download SDL2 & SDL2_ttf
         run: |
-          git clone --depth 1 --branch release-2.30.8 https://github.com
-          git clone --depth 1 --branch release-2.22.0 https://github.com SDL/external/SDL_ttf
-          cd SDL/external/SDL_ttf/external && ./download.sh || true
+          wget -q https://github.com
+          wget -q https://github.com
+          tar -xzf SDL2-2.30.8.tar.gz
+          tar -xzf SDL2_ttf-2.22.0.tar.gz
+          mv SDL2-2.30.8 SDL
+          mv SDL2_ttf-2.22.0 SDL_ttf
 
       - name: Prepare Android Project
         run: |
           cp -r SDL/android-project app
           mkdir -p app/app/jni/SDL app/app/jni/SDL_ttf
           cp -r SDL/include SDL/src SDL/Android.mk app/app/jni/SDL/
-          cp -r SDL/external/SDL_ttf/* app/app/jni/SDL_ttf/
+          cp -r SDL_ttf/* app/app/jni/SDL_ttf/
           rm -rf app/app/jni/src/*
           cp letun.cxx app/app/jni/src/main.cpp
 
@@ -33,7 +36,7 @@ jobs:
           LOCAL_MODULE := main
           SDL_PATH := ../SDL
           SDL_TTF_PATH := ../SDL_ttf
-          LOCAL_C_INCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)
+          LOCAL_CINCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)
           LOCAL_SRC_FILES := main.cpp
           LOCAL_SHARED_LIBRARIES := SDL2 SDL2_ttf
           LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -lOpenSLES -llog -landroid
