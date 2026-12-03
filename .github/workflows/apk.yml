@@ -16,14 +16,14 @@ jobs:
 
       - name: Download SDL2
         run: |
-          gh release download -R libsdl-org/SDL -p "SDL2-2.*.tar.gz"
-          tar -xzf SDL2-2.*.tar.gz
+          gh release download release-2.30.11 -R libsdl-org/SDL -p "SDL2-*.tar.gz"
+          tar -xzf SDL2-*.tar.gz
           mv SDL2-2.*/ SDL
 
       - name: Download SDL2_ttf
         run: |
-          gh release download -R libsdl-org/SDL_ttf -p "SDL2_ttf-2.*.tar.gz"
-          tar -xzf SDL2_ttf-2.*.tar.gz
+          gh release download release-2.24.0 -R libsdl-org/SDL_ttf -p "SDL2_ttf-*.tar.gz"
+          tar -xzf SDL2_ttf-*.tar.gz
           mv SDL2_ttf-2.*/ SDL_ttf
 
       - name: Prepare Project
