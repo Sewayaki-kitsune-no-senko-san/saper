@@ -1,0 +1,62 @@
+name: Build Android APK
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Download SDL2 & SDL2_ttf
+        run: |
+          git clone --depth 1 --branch release-2.30.8 https://github.com
+          git clone --depth 1 --branch release-2.22.0 https://github.com SDL/external/SDL_ttf
+          cd SDL/external/SDL_ttf/external && ./download.sh || true
+
+      - name: Prepare Android Project
+        run: |
+          cp -r SDL/android-project app
+          mkdir -p app/app/jni/SDL app/app/jni/SDL_ttf
+          cp -r SDL/include SDL/src SDL/Android.mk app/app/jni/SDL/
+          cp -r SDL/external/SDL_ttf/* app/app/jni/SDL_ttf/
+          rm -rf app/app/jni/src/*
+          cp letun.cxx app/app/jni/src/main.cpp
+
+          cat << 'EOF' > app/app/jni/src/Android.mk
+          LOCAL_PATH := $(call my-dir)
+          include $(CLEAR_VARS)
+          LOCAL_MODULE := main
+          SDL_PATH := ../SDL
+          SDL_TTF_PATH := ../SDL_ttf
+          LOCAL_C_INCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)
+          LOCAL_SRC_FILES := main.cpp
+          LOCAL_SHARED_LIBRARIES := SDL2 SDL2_ttf
+          LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -lOpenSLES -llog -landroid
+          LOCAL_CPPFLAGS := -std=c++17 -O3
+          include $(BUILD_SHARED_LIBRARY)
+          EOF
+
+          cat << 'EOF' > app/app/jni/Application.mk
+          APP_ABI := arm64-v8a
+          APP_PLATFORM := android-21
+          APP_STL := c++_shared
+          EOF
+
+          sed -i 's/org.libsdl.app/org.minesweeper.cpp/g' app/app/build.gradle app/app/src/main/AndroidManifest.xml
+          sed -i 's/Game/Сапёр/g' app/app/src/main/res/values/strings.xml
+
+      - name: Build APK
+        run: |
+          cd app
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Minesweeper-APK
+          path: app/app/build/outputs/apk/debug/app-debug.apk
