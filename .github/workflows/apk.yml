@@ -29,11 +29,13 @@ jobs:
       - name: Prepare Project
         run: |
           cp -r SDL/android-project app
-          mkdir -p app/app/jni/SDL app/app/jni/SDL_ttf app/app/jni/include/SDL2
+          mkdir -p app/app/jni/SDL app/app/jni/SDL_ttf app/app/jni/include/SDL2 app/app/src/main/assets
           cp -r SDL/include SDL/src SDL/Android.mk app/app/jni/SDL/
           cp -r SDL_ttf/* app/app/jni/SDL_ttf/
           cp SDL/include/*.h app/app/jni/include/SDL2/
           cp SDL_ttf/SDL_ttf.h app/app/jni/include/SDL2/
+          cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf app/app/src/main/assets/DejaVuSans.ttf || true
+
           rm -rf app/app/jni/src/*
           cp letun.cxx app/app/jni/src/main.cpp
 
@@ -45,7 +47,7 @@ jobs:
           LOCAL_SRC_FILES := main.cpp
           LOCAL_SHARED_LIBRARIES := SDL2 SDL2_ttf
           LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -lOpenSLES -llog -landroid
-          LOCAL_CPPFLAGS := -std=c++17 -O3 -fexceptions
+          LOCAL_CPPFLAGS := -std=c++17 -O3 -fexceptions -Dmain=SDL_main
           include $(BUILD_SHARED_LIBRARY)
           EOF
 
