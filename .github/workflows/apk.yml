@@ -4,6 +4,8 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
 
@@ -12,14 +14,19 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Download SDL2 & SDL2_ttf
+      - name: Download SDL2
         run: |
-          curl -fL -o SDL2.tar.gz https://github.com
-          curl -fL -o SDL2_ttf.tar.gz https://github.com
-          tar -xzf SDL2.tar.gz && mv SDL2-2.* SDL
-          tar -xzf SDL2_ttf.tar.gz && mv SDL2_ttf-2.* SDL_ttf
+          gh release download -R libsdl-org/SDL -p "SDL2-2.*.tar.gz"
+          tar -xzf SDL2-2.*.tar.gz
+          mv SDL2-2.*/ SDL
 
-      - name: Prepare Android Project
+      - name: Download SDL2_ttf
+        run: |
+          gh release download -R libsdl-org/SDL_ttf -p "SDL2_ttf-2.*.tar.gz"
+          tar -xzf SDL2_ttf-2.*.tar.gz
+          mv SDL2_ttf-2.*/ SDL_ttf
+
+      - name: Prepare Project
         run: |
           cp -r SDL/android-project app
           mkdir -p app/app/jni/SDL app/app/jni/SDL_ttf
