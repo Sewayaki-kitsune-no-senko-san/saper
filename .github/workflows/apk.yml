@@ -14,12 +14,10 @@ jobs:
 
       - name: Download SDL2 & SDL2_ttf
         run: |
-          wget -q https://github.com
-          wget -q https://github.com
-          tar -xzf SDL2-2.30.8.tar.gz
-          tar -xzf SDL2_ttf-2.22.0.tar.gz
-          mv SDL2-2.30.8 SDL
-          mv SDL2_ttf-2.22.0 SDL_ttf
+          curl -fL -o SDL2.tar.gz https://github.com
+          curl -fL -o SDL2_ttf.tar.gz https://github.com
+          tar -xzf SDL2.tar.gz && mv SDL2-2.* SDL
+          tar -xzf SDL2_ttf.tar.gz && mv SDL2_ttf-2.* SDL_ttf
 
       - name: Prepare Android Project
         run: |
@@ -36,7 +34,7 @@ jobs:
           LOCAL_MODULE := main
           SDL_PATH := ../SDL
           SDL_TTF_PATH := ../SDL_ttf
-          LOCAL_CINCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)
+          LOCAL_C_INCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)
           LOCAL_SRC_FILES := main.cpp
           LOCAL_SHARED_LIBRARIES := SDL2 SDL2_ttf
           LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -lOpenSLES -llog -landroid
