@@ -16,15 +16,15 @@ jobs:
 
       - name: Download SDL2
         run: |
-          gh release download release-2.30.11 -R libsdl-org/SDL -p "SDL2-*.tar.gz"
-          tar -xzf SDL2-*.tar.gz
-          mv SDL2-2.*/ SDL
+          gh release download release-2.30.11 -R libsdl-org/SDL -p "SDL2-2.30.11.tar.gz"
+          tar -xzf SDL2-2.30.11.tar.gz
+          mv SDL2-2.30.11 SDL
 
       - name: Download SDL2_ttf
         run: |
-          gh release download release-2.24.0 -R libsdl-org/SDL_ttf -p "SDL2_ttf-*.tar.gz"
-          tar -xzf SDL2_ttf-*.tar.gz
-          mv SDL2_ttf-2.*/ SDL_ttf
+          gh release download release-2.24.0 -R libsdl-org/SDL_ttf -p "SDL2_ttf-2.24.0.tar.gz"
+          tar -xzf SDL2_ttf-2.24.0.tar.gz
+          mv SDL2_ttf-2.24.0 SDL_ttf
 
       - name: Prepare Project
         run: |
@@ -41,7 +41,7 @@ jobs:
           LOCAL_MODULE := main
           SDL_PATH := ../SDL
           SDL_TTF_PATH := ../SDL_ttf
-          LOCAL_C_INCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)
+          LOCAL_CINCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)
           LOCAL_SRC_FILES := main.cpp
           LOCAL_SHARED_LIBRARIES := SDL2 SDL2_ttf
           LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -lOpenSLES -llog -landroid
