@@ -57,6 +57,7 @@ jobs:
           APP_STL := c++_shared
           EOF
 
+          sed -i 's/"SDL2",/"SDL2", "SDL2_ttf",/g' app/app/src/main/java/org/libsdl/app/SDLActivity.java
           sed -i 's/org.libsdl.app/org.minesweeper.cpp/g' app/app/build.gradle app/app/src/main/AndroidManifest.xml
           sed -i 's/Game/Сапёр/g' app/app/src/main/res/values/strings.xml
 
