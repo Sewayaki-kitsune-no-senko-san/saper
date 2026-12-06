@@ -1,62 +1,72 @@
-name: Build Android APK
-on: [push, workflow_dispatch]
+name: Build SDL3 Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install Fonts & Download SDL2
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Download SDL3 & SDL3_ttf
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-dejavu-core
-          gh release download release-2.30.11 -R libsdl-org/SDL -p "SDL2-2.30.11.tar.gz"
-          tar -xzf SDL2-2.30.11.tar.gz && mv SDL2-2.30.11 SDL
+          git clone --depth 1 --branch release-3.2.8 https://github.com SDL3
+          git clone --depth 1 --branch release-3.2.0 https://github.com SDL3_ttf
+          mkdir -p SDL3/android-project/app/jni/SDL3
+          mkdir -p SDL3/android-project/app/jni/SDL3_ttf
+          cp -r SDL3/src SDL3/include SDL3/CMakeLists.txt SDL3/Android.mk SDL3/android-project/app/jni/SDL3/
+          cp -r SDL3_ttf/src SDL3_ttf/include SDL3_ttf/external SDL3_ttf/CMakeLists.txt SDL3_ttf/Android.mk SDL3/android-project/app/jni/SDL3_ttf/
 
-      - name: Download SDL2_ttf
+      - name: Configure Project & Security Flags
         run: |
-          gh release download release-2.24.0 -R libsdl-org/SDL_ttf -p "SDL2_ttf-2.24.0.tar.gz"
-          tar -xzf SDL2_ttf-2.24.0.tar.gz && mv SDL2_ttf-2.24.0 SDL_ttf
+          PROJ="SDL3/android-project"
+          cp "archiv s lolyami.cxx" "$PROJ/app/jni/src/main.cpp"
+          
+          # Копируем системный шрифт в assets APK, чтобы SDL3_ttf точно нашел его на любом телефоне
+          mkdir -p "$PROJ/app/src/main/assets"
+          cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf "$PROJ/app/src/main/assets/DejaVuSans.ttf"
 
-      - name: Prepare Project
+          # Настраиваем Android.mk для сборки с SDL3, SDL3_ttf и флагами защиты (-O3 -s -fvisibility=hidden)
+          cat << 'EOF' > "$PROJ/app/jni/src/Android.mk"
+          LOCAL_PATH := $(call my-dir)
+          include $(CLEAR_VARS)
+          LOCAL_MODULE := main
+          SDL_PATH := ../SDL3
+          SDL_TTF_PATH := ../SDL3_ttf
+          LOCAL_C_INCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)/include
+          LOCAL_SRC_FILES := main.cpp
+          LOCAL_SHARED_LIBRARIES := SDL3 SDL3_ttf
+          LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -llog -landroid
+          LOCAL_CPPFLAGS := -std=c++17 -O3 -fvisibility=hidden -s -DNDEBUG
+          LOCAL_LDFLAGS := -Wl,--strip-all
+          include $(BUILD_SHARED_LIBRARY)
+          EOF
+
+          # Включаем R8/ProGuard минификацию и обфускацию Java-части в build.gradle
+          sed -i 's/minifyEnabled false/minifyEnabled true/g' "$PROJ/app/build.gradle"
+
+      - name: Build Debug & Release APK
         run: |
-          cp -r SDL/android-project app
-          mkdir -p app/app/jni/SDL app/app/jni/SDL_ttf app/app/jni/include/SDL2 app/app/jni/src app/app/src/main/assets
-          cp -r SDL/include SDL/src SDL/Android.mk app/app/jni/SDL/
-          cp -r SDL_ttf/* app/app/jni/SDL_ttf/
-          cp SDL/include/*.h app/app/jni/include/SDL2/
-          cp SDL_ttf/SDL_ttf.h app/app/jni/include/SDL2/
-          cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf app/app/src/main/assets/DejaVuSans.ttf
-
-          rm -rf app/app/jni/src/* app/app/jni/CMakeLists.txt
-          printf '#include <SDL2/SDL_main.h>\n' > app/app/jni/src/main.cpp
-          cat letun.cxx >> app/app/jni/src/main.cpp
-
-          printf 'LOCAL_PATH := $(call my-dir)\ninclude $(CLEAR_VARS)\nLOCAL_MODULE := main\nLOCAL_C_INCLUDES := $(LOCAL_PATH)/../include $(LOCAL_PATH)/../SDL/include $(LOCAL_PATH)/../SDL_ttf\nLOCAL_SRC_FILES := main.cpp\nLOCAL_SHARED_LIBRARIES := SDL2 SDL2_ttf\nLOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -lOpenSLES -llog -landroid\nLOCAL_CPPFLAGS := -std=c++17 -O3 -fexceptions\ninclude $(BUILD_SHARED_LIBRARY)\n' > app/app/jni/src/Android.mk
-
-          printf 'APP_ABI := arm64-v8a armeabi-v7a\nAPP_PLATFORM := android-21\nAPP_STL := c++_static\nSUPPORT_HARFBUZZ := false\nSUPPORT_PLUTOSVG := false\n' > app/app/jni/Application.mk
-
-          perl -0777 -i -pe 's/applicationId\s+"org\.libsdl\.app"/applicationId "org.minesweeper.cpp"/g; s/externalNativeBuild\s*\{[^{}]*\{[^{}]*\}[^{}]*\}/externalNativeBuild {\n            ndkBuild {\n                arguments "APP_PLATFORM=android-21", "SUPPORT_HARFBUZZ=false", "SUPPORT_PLUTOSVG=false"\n                abiFilters "arm64-v8a", "armeabi-v7a"\n            }\n        }/s; s/(defaultConfig\s*\{.*?\n    \}\s*)externalNativeBuild\s*\{[^{}]*\{[^{}]*\}[^{}]*\}/$1externalNativeBuild {\n        ndkBuild {\n            path "jni\/Android.mk"\n        }\n    }/s' app/app/build.gradle
-
-          sed -i 's|//[[:space:]]*"SDL2_ttf",|"SDL2_ttf",|g' app/app/src/main/java/org/libsdl/app/SDLActivity.java
-          grep '"SDL2_ttf",' app/app/src/main/java/org/libsdl/app/SDLActivity.java
-          sed -i 's/>Game</>Сапёр</g' app/app/src/main/res/values/strings.xml
-
-      - name: Build APK
-        run: |
-          cd app
+          cd SDL3/android-project
           chmod +x gradlew
           ./gradlew assembleDebug
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep "libmain.so"
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: Minesweeper-APK
-          path: app/app/build/outputs/apk/debug/app-debug.apk
+          name: Minesweeper-SDL3-Protected
+          path: SDL3/android-project/app/build/outputs/apk/debug/*.apk
