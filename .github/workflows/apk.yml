@@ -39,7 +39,7 @@ jobs:
           mkdir -p "$PROJ/app/src/main/assets"
           cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf "$PROJ/app/src/main/assets/DejaVuSans.ttf"
 
-          echo "APP_CPPFLAGS += -fexceptions -frtti" >> "$PROJ/app/jni/Application.mk"
+          sed -i 's/APP_STL := .*/APP_STL := c++_shared/' "$PROJ/app/jni/Application.mk"
 
           cat << 'EOF' > "$PROJ/app/jni/src/Android.mk"
           LOCAL_PATH := $(call my-dir)
