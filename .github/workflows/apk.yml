@@ -25,13 +25,13 @@ jobs:
         run: |
           gh repo clone libsdl-org/SDL SDL3 -- --depth 1 --branch release-3.2.8
           gh repo clone libsdl-org/SDL_ttf SDL3_ttf -- --depth 1 --branch release-3.2.0 --recurse-submodules
-          
+
           PROJ="SDL3/android-project"
           mkdir -p "$PROJ/app/jni/SDL3" "$PROJ/app/jni/SDL3_ttf"
-          cp -r SDL3/src SDL3/include SDL3/Android.mk "$PROJ/app/jni/SDL3/"
-          cp -r SDL3_ttf/src SDL3_ttf/include SDL3_ttf/external SDL3_ttf/Android.mk "$PROJ/app/jni/SDL3_ttf/"
+          cp -r SDL3/src SDL3/include SDL3/cmake SDL3/CMakeLists.txt "$PROJ/app/jni/SDL3/"
+          cp -r SDL3_ttf/src SDL3_ttf/include SDL3_ttf/external SDL3_ttf/cmake SDL3_ttf/CMakeLists.txt "$PROJ/app/jni/SDL3_ttf/"
 
-      - name: Configure Project & Security Flags
+      - name: Configure Official SDL3 CMake Project
         run: |
           PROJ="SDL3/android-project"
           cp "archiv s lolyami.cxx" "$PROJ/app/jni/src/main.cpp"
@@ -39,31 +39,70 @@ jobs:
           mkdir -p "$PROJ/app/src/main/assets"
           cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf "$PROJ/app/src/main/assets/DejaVuSans.ttf"
 
-          sed -i 's/APP_STL := .*/APP_STL := c++_shared/' "$PROJ/app/jni/Application.mk"
+          # Переключаем app/build.gradle с ndkBuild на официальный CMake (как делает create-android-project.py)
+          cat << 'EOF' > "$PROJ/app/build.gradle"
+          plugins {
+              id 'com.android.application'
+          }
 
-          cat << 'EOF' > "$PROJ/app/jni/src/Android.mk"
-          LOCAL_PATH := $(call my-dir)
+          android {
+              namespace = "org.libsdl.app"
+              compileSdkVersion 35
+              ndkVersion "27.0.12077973"
 
-          include $(CLEAR_VARS)
-          LOCAL_MODULE := main
-          SDL_PATH := ../SDL3
-          SDL_TTF_PATH := ../SDL3_ttf
+              defaultConfig {
+                  applicationId "org.libsdl.saper"
+                  minSdkVersion 21
+                  targetSdkVersion 35
+                  versionCode 1
+                  versionName "1.0"
+                  externalNativeBuild {
+                      cmake {
+                          arguments "-DANDROID_STL=c++_shared", "-DSDLTTF_VENDORED=ON", "-DSDLTTF_HARFBUZZ=OFF"
+                          cppFlags "-std=c++17 -fexceptions -frtti -O3 -s -DNDEBUG"
+                      }
+                  }
+              }
 
-          LOCAL_C_INCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)/include
-          LOCAL_SRC_FILES := main.cpp
-          LOCAL_SHARED_LIBRARIES := SDL3 SDL3_ttf
-          LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -llog -landroid
-          LOCAL_CPPFLAGS := -std=c++17 -fexceptions -frtti -O3 -fvisibility=hidden -s -DNDEBUG
-          LOCAL_LDFLAGS := -Wl,--strip-all
+              buildTypes {
+                  release {
+                      minifyEnabled true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                  }
+                  debug {
+                      minifyEnabled false
+                  }
+              }
 
-          include $(BUILD_SHARED_LIBRARY)
+              externalNativeBuild {
+                  cmake {
+                      path 'jni/CMakeLists.txt'
+                  }
+              }
+          }
+
+          dependencies {
+              implementation fileTree(include: ['*.jar'], dir: 'libs')
+          }
           EOF
 
-          if ! grep -q "SDL3_ttf" "$PROJ/app/jni/Android.mk"; then
-            sed -i 's|SDL3/Android.mk|SDL3/Android.mk\ninclude $(LOCAL_PATH)/SDL3_ttf/Android.mk|' "$PROJ/app/jni/Android.mk"
-          fi
+          # Создаём официальный корневой CMakeLists.txt
+          cat << 'EOF' > "$PROJ/app/jni/CMakeLists.txt"
+          cmake_minimum_required(VERSION 3.16)
+          project(GAME)
 
-          sed -i 's/minifyEnabled false/minifyEnabled true/g' "$PROJ/app/build.gradle"
+          set(SDL_SHARED ON CACHE BOOL "" FORCE)
+          set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+          set(SDLTTF_VENDORED ON CACHE BOOL "" FORCE)
+          set(SDLTTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
+
+          add_subdirectory(SDL3)
+          add_subdirectory(SDL3_ttf)
+
+          add_library(main SHARED src/main.cpp)
+          target_link_libraries(main PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf GLESv2 log android)
+          set_target_properties(main PROPERTIES LINK_FLAGS "-Wl,--strip-all")
+          EOF
 
       - name: Build APK
         run: |
