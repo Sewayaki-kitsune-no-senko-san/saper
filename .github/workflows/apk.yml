@@ -31,7 +31,7 @@ jobs:
           cp -r SDL3/src SDL3/include SDL3/cmake SDL3/CMakeLists.txt "$PROJ/app/jni/SDL3/"
           cp -r SDL3_ttf/src SDL3_ttf/include SDL3_ttf/external SDL3_ttf/cmake SDL3_ttf/CMakeLists.txt "$PROJ/app/jni/SDL3_ttf/"
 
-      - name: Configure Official SDL3 CMake Project
+      - name: Configure Official SDL3 Release Project
         run: |
           PROJ="SDL3/android-project"
           cp "archiv s lolyami.cxx" "$PROJ/app/jni/src/main.cpp"
@@ -39,10 +39,10 @@ jobs:
           mkdir -p "$PROJ/app/src/main/assets"
           cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf "$PROJ/app/src/main/assets/DejaVuSans.ttf"
 
-          # Меняем название приложения с Game на Сапёр
+          # Название приложения
           sed -i 's|<string name="app_name">.*</string>|<string name="app_name">Сапёр</string>|g' "$PROJ/app/src/main/res/values/strings.xml"
 
-          # Нарезаем Senko on ocean.jpeg в PNG-иконки всех разрешений
+          # Нарезка иконки
           if [ -f "Senko on ocean.jpeg" ]; then
             sudo apt-get update && sudo apt-get install -y imagemagick
             convert "Senko on ocean.jpeg" -resize 48x48 "$PROJ/app/src/main/res/mipmap-mdpi/ic_launcher.png"
@@ -51,6 +51,14 @@ jobs:
             convert "Senko on ocean.jpeg" -resize 144x144 "$PROJ/app/src/main/res/mipmap-xxhdpi/ic_launcher.png"
             convert "Senko on ocean.jpeg" -resize 192x192 "$PROJ/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
           fi
+
+          # Генерируем постоянный релизный keystore для подписи APK
+          keytool -genkeypair -v \
+            -keystore "$PROJ/app/release.keystore" \
+            -alias saper_key \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass saper12345 -keypass saper12345 \
+            -dname "CN=Saper, OU=Dev, O=Saper, L=City, S=State, C=RU"
 
           cat << 'EOF' > "$PROJ/app/build.gradle"
           plugins {
@@ -62,12 +70,21 @@ jobs:
               compileSdkVersion 35
               ndkVersion "27.0.12077973"
 
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword "saper12345"
+                      keyAlias "saper_key"
+                      keyPassword "saper12345"
+                  }
+              }
+
               defaultConfig {
                   applicationId "org.libsdl.saper"
                   minSdkVersion 21
                   targetSdkVersion 35
-                  versionCode 1
-                  versionName "1.0"
+                  versionCode 2
+                  versionName "1.0-release"
                   ndk {
                       abiFilters 'arm64-v8a'
                   }
@@ -81,11 +98,10 @@ jobs:
 
               buildTypes {
                   release {
+                      signingConfig signingConfigs.release
                       minifyEnabled true
+                      shrinkResources true
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-                  }
-                  debug {
-                      minifyEnabled false
                   }
               }
 
@@ -98,6 +114,14 @@ jobs:
 
           dependencies {
               implementation fileTree(include: ['*.jar'], dir: 'libs')
+          }
+          EOF
+
+          # Правила ProGuard/R8, чтобы не сломать JNI-вызовы SDLActivity
+          cat << 'EOF' > "$PROJ/app/proguard-rules.pro"
+          -keep class org.libsdl.app.** { *; }
+          -keepclassmembers class * {
+              native <methods>;
           }
           EOF
 
@@ -118,14 +142,14 @@ jobs:
           set_target_properties(main PROPERTIES LINK_FLAGS "-Wl,--strip-all")
           EOF
 
-      - name: Build APK
+      - name: Build Release APK
         run: |
           cd SDL3/android-project
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Upload APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Minesweeper-SDL3-Protected
-          path: SDL3/android-project/app/build/outputs/apk/debug/*.apk
+          name: Saper-SDL3-Release
+          path: SDL3/android-project/app/build/outputs/apk/release/*.apk
