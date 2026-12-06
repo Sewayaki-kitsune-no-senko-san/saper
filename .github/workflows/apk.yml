@@ -20,9 +20,11 @@ jobs:
           java-version: '17'
 
       - name: Download SDL3 & SDL3_ttf
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git clone --depth 1 --branch release-3.2.8 https://github.com SDL3
-          git clone --depth 1 --branch release-3.2.0 --recurse-submodules https://github.com SDL3_ttf
+          gh repo clone libsdl-org/SDL SDL3 -- --depth 1 --branch release-3.2.8
+          gh repo clone libsdl-org/SDL_ttf SDL3_ttf -- --depth 1 --branch release-3.2.0 --recurse-submodules
           mkdir -p SDL3/android-project/app/jni/SDL3
           mkdir -p SDL3/android-project/app/jni/SDL3_ttf
           cp -r SDL3/src SDL3/include SDL3/cmake SDL3/CMakeLists.txt SDL3/android-project/app/jni/SDL3/
