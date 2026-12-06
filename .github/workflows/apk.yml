@@ -19,47 +19,45 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
       - name: Download SDL3 & SDL3_ttf
         run: |
           git clone --depth 1 --branch release-3.2.8 https://github.com SDL3
-          git clone --depth 1 --branch release-3.2.0 https://github.com SDL3_ttf
+          git clone --depth 1 --branch release-3.2.0 --recurse-submodules https://github.com SDL3_ttf
           mkdir -p SDL3/android-project/app/jni/SDL3
           mkdir -p SDL3/android-project/app/jni/SDL3_ttf
-          cp -r SDL3/src SDL3/include SDL3/CMakeLists.txt SDL3/Android.mk SDL3/android-project/app/jni/SDL3/
-          cp -r SDL3_ttf/src SDL3_ttf/include SDL3_ttf/external SDL3_ttf/CMakeLists.txt SDL3_ttf/Android.mk SDL3/android-project/app/jni/SDL3_ttf/
+          cp -r SDL3/src SDL3/include SDL3/cmake SDL3/CMakeLists.txt SDL3/android-project/app/jni/SDL3/
+          cp -r SDL3_ttf/src SDL3_ttf/include SDL3_ttf/external SDL3_ttf/cmake SDL3_ttf/CMakeLists.txt SDL3/android-project/app/jni/SDL3_ttf/
 
       - name: Configure Project & Security Flags
         run: |
           PROJ="SDL3/android-project"
           cp "archiv s lolyami.cxx" "$PROJ/app/jni/src/main.cpp"
-          
-          # Копируем системный шрифт в assets APK, чтобы SDL3_ttf точно нашел его на любом телефоне
+
           mkdir -p "$PROJ/app/src/main/assets"
           cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf "$PROJ/app/src/main/assets/DejaVuSans.ttf"
 
-          # Настраиваем Android.mk для сборки с SDL3, SDL3_ttf и флагами защиты (-O3 -s -fvisibility=hidden)
-          cat << 'EOF' > "$PROJ/app/jni/src/Android.mk"
-          LOCAL_PATH := $(call my-dir)
-          include $(CLEAR_VARS)
-          LOCAL_MODULE := main
-          SDL_PATH := ../SDL3
-          SDL_TTF_PATH := ../SDL3_ttf
-          LOCAL_C_INCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include $(LOCAL_PATH)/$(SDL_TTF_PATH)/include
-          LOCAL_SRC_FILES := main.cpp
-          LOCAL_SHARED_LIBRARIES := SDL3 SDL3_ttf
-          LOCAL_LDLIBS := -lGLESv1_CM -lGLESv2 -llog -landroid
-          LOCAL_CPPFLAGS := -std=c++17 -O3 -fvisibility=hidden -s -DNDEBUG
-          LOCAL_LDFLAGS := -Wl,--strip-all
-          include $(BUILD_SHARED_LIBRARY)
+          cat << 'EOF' > "$PROJ/app/jni/CMakeLists.txt"
+          cmake_minimum_required(VERSION 3.16)
+          project(GAME)
+
+          set(CMAKE_CXX_STANDARD 17)
+          set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3 -fvisibility=hidden -s -DNDEBUG")
+          set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -O3 -fvisibility=hidden -s -DNDEBUG")
+          set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--strip-all")
+
+          set(SDLTTF_VENDORED ON CACHE BOOL "" FORCE)
+          set(SDLTTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
+
+          add_subdirectory(SDL3)
+          add_subdirectory(SDL3_ttf)
+
+          add_library(main SHARED src/main.cpp)
+          target_link_libraries(main SDL3::SDL3 SDL3_ttf::SDL3_ttf)
           EOF
 
-          # Включаем R8/ProGuard минификацию и обфускацию Java-части в build.gradle
           sed -i 's/minifyEnabled false/minifyEnabled true/g' "$PROJ/app/build.gradle"
 
-      - name: Build Debug & Release APK
+      - name: Build APK
         run: |
           cd SDL3/android-project
           chmod +x gradlew
