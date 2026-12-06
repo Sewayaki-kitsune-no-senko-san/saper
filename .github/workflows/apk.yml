@@ -39,7 +39,19 @@ jobs:
           mkdir -p "$PROJ/app/src/main/assets"
           cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf "$PROJ/app/src/main/assets/DejaVuSans.ttf"
 
-          # Переключаем app/build.gradle с ndkBuild на официальный CMake (как делает create-android-project.py)
+          # Меняем название приложения с Game на Сапёр
+          sed -i 's|<string name="app_name">.*</string>|<string name="app_name">Сапёр</string>|g' "$PROJ/app/src/main/res/values/strings.xml"
+
+          # Нарезаем Senko on ocean.jpeg в PNG-иконки всех разрешений
+          if [ -f "Senko on ocean.jpeg" ]; then
+            sudo apt-get update && sudo apt-get install -y imagemagick
+            convert "Senko on ocean.jpeg" -resize 48x48 "$PROJ/app/src/main/res/mipmap-mdpi/ic_launcher.png"
+            convert "Senko on ocean.jpeg" -resize 72x72 "$PROJ/app/src/main/res/mipmap-hdpi/ic_launcher.png"
+            convert "Senko on ocean.jpeg" -resize 96x96 "$PROJ/app/src/main/res/mipmap-xhdpi/ic_launcher.png"
+            convert "Senko on ocean.jpeg" -resize 144x144 "$PROJ/app/src/main/res/mipmap-xxhdpi/ic_launcher.png"
+            convert "Senko on ocean.jpeg" -resize 192x192 "$PROJ/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
+          fi
+
           cat << 'EOF' > "$PROJ/app/build.gradle"
           plugins {
               id 'com.android.application'
@@ -56,6 +68,9 @@ jobs:
                   targetSdkVersion 35
                   versionCode 1
                   versionName "1.0"
+                  ndk {
+                      abiFilters 'arm64-v8a'
+                  }
                   externalNativeBuild {
                       cmake {
                           arguments "-DANDROID_STL=c++_shared", "-DSDLTTF_VENDORED=ON", "-DSDLTTF_HARFBUZZ=OFF"
@@ -86,7 +101,6 @@ jobs:
           }
           EOF
 
-          # Создаём официальный корневой CMakeLists.txt
           cat << 'EOF' > "$PROJ/app/jni/CMakeLists.txt"
           cmake_minimum_required(VERSION 3.16)
           project(GAME)
